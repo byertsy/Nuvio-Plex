@@ -1058,7 +1058,7 @@ async function bootstrapApp() {
       ProfileSyncService.clearCachedProfileLockStates();
       Router.routes?.home?.resetForSignOut?.();
       hasSelectedProfileThisSession = false;
-      const shouldBypassQr = Boolean(LocalStore.get(GUEST_QR_BYPASS_KEY, false));
+      const shouldBypassQr = true;
       if (isSignedOutRouteAllowed()) {
         return;
       }

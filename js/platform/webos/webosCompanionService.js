@@ -3,7 +3,7 @@ import { Platform } from "../index.js";
 import { requestVegaCompanionService } from "../vega/vegaCompanionService.js";
 import { WebOsLunaService } from "./webosLunaService.js";
 
-const WEBOS_COMPANION_SERVICE_ID = "space.nuvio.webos.service";
+const WEBOS_COMPANION_SERVICE_ID = "org.local.tvlink.service";
 const RECOVERABLE_METHODS = new Set(["ping", "status"]);
 
 function waitBeforeRecoveryRetry() {

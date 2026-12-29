@@ -1,5 +1,5 @@
 {
-  "name": "space.nuvio.webos.plugin.service",
+  "name": "org.local.tvlink.plugin.service",
   "private": true,
   "main": "src/index.js"
 }

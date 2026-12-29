@@ -3212,7 +3212,7 @@
     <string name="addon_remote_save_changes">Save changes</string>
 
     <string name="settings_media_servers">Media servers</string>
-    <string name="settings_media_servers_subtitle">Connect Jellyfin or Emby to browse and play your own library.</string>
+    <string name="settings_media_servers_subtitle">Connect Plex, Jellyfin or Emby to browse and play your own library.</string>
     <string name="servers_section_connected">Servers</string>
     <string name="servers_section_add">Add server</string>
     <string name="servers_empty">No servers connected yet.</string>

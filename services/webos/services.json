@@ -1,9 +1,9 @@
 {
-  "id": "space.nuvio.webos.service",
+  "id": "org.local.tvlink.service",
   "description": "Local media helper service for webOS playback",
   "services": [
     {
-      "name": "space.nuvio.webos.service",
+      "name": "org.local.tvlink.service",
       "description": "Starts the local media runtime on demand and exposes health checks",
       "commands": [
         {

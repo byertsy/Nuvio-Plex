@@ -162,7 +162,7 @@ export async function getLatestAppUpdate({
     throw new Error("Fetch is unavailable");
   }
   // VIDAA packages are updated by Nuvio TV Installer; the TV loads its local service at boot.
-  if (platform === "vidaa") return null;
+  return null; // Unofficial local build, no upstream updates.
 
   return withRequestTimeout(
     async (signal) => {

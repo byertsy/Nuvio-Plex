@@ -255,7 +255,7 @@ test("the service schedules and cancels its hourly activity and responds without
       enabled = value;
     }
   };
-  registerDevModeRenewalCommands(service, { renewal, appId: "space.nuvio.webos" });
+  registerDevModeRenewalCommands(service, { renewal, appId: "org.local.tvlink" });
 
   const responses = [];
   const answered = async (count) => {
@@ -269,12 +269,12 @@ test("the service schedules and cancels its hourly activity and responds without
   });
   await answered(1);
   assert.equal(calls[0].uri, "luna://com.palm.activitymanager/create");
-  assert.equal(calls[0].payload.activity.name, "space.nuvio.webos.service.devmode-renewal");
+  assert.equal(calls[0].payload.activity.name, "org.local.tvlink.service.devmode-renewal");
   assert.equal(calls[0].payload.activity.type.persist, true);
   assert.equal(calls[0].payload.activity.schedule.interval, "1h");
   assert.equal(
     calls[0].payload.activity.callback.method,
-    "luna://space.nuvio.webos.service/devModeRenewalTick"
+    "luna://org.local.tvlink.service/devModeRenewalTick"
   );
   assert.deepEqual(responses[0], { returnValue: true, enabled: true });
 
@@ -294,7 +294,7 @@ test("the service schedules and cancels its hourly activity and responds without
   });
   await answered(3);
   assert.equal(calls[1].uri, "luna://com.palm.activitymanager/cancel");
-  assert.equal(calls[1].payload.activityName, "space.nuvio.webos.service.devmode-renewal");
+  assert.equal(calls[1].payload.activityName, "org.local.tvlink.service.devmode-renewal");
   assert.deepEqual(responses[2], { returnValue: true, enabled: false });
 
   handlers.devModeRenewalConfigure({

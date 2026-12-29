@@ -1,0 +1,166 @@
+// Unofficial Nuvio Link extension, GPL-3.0, 29 December 2026.
+import { servers, save, authorise, discover } from "../../../data/mediaserver/plexLink.js";
+import { MediaServerRepository } from "../../../data/mediaserver/mediaServerRepository.js";
+export function plexSettings(ui, pid, current) {
+  let html = "";
+  const list = servers(pid);
+  const row = (name, title, value, subtitle, action) => {
+    const focusKey = "mediaServers:plex" + name;
+    ui.actionMap.set(focusKey, action);
+    html += ui.renderActionRow({ focusKey, title, value, subtitle });
+  };
+  const commit = (next) => {
+    save(pid, next);
+    MediaServerRepository.changed();
+  };
+  const job = ui.linkJob;
+  if (job && job.pid === pid) {
+    if (job.users) {
+      for (const u of job.users) {
+        row(
+          "Home" + u.uuid,
+          u.name,
+          u.locked ? "PIN" : "Select",
+          job.error || "Choose a Plex Home user",
+          () => {
+            if (!u.locked) return job.answer({ uuid: u.uuid });
+            ui.openTextDialog({
+              title: "Plex Home PIN",
+              subtitle: u.name,
+              secret: true,
+              value: "",
+              inputType: "password",
+              placeholder: "Four digits",
+              returnFocusKey: "mediaServers:plexLink",
+              onSubmit: (pin) => {
+                job.answer?.({ uuid: u.uuid, pin });
+              }
+            });
+          }
+        );
+      }
+      row("Link", "Cancel", "", "Return to media servers", () => {
+        ui.linkJob = null;
+        job.answer?.(null);
+      });
+      return html;
+    }
+    row(
+      "Link",
+      job.code ? "Enter this code at plex.tv/link" : job.message,
+      job.code || "",
+      job.code
+        ? "Sign in on your phone. Complete two-factor authentication if asked. Select here to cancel."
+        : "Select to cancel",
+      () => {
+        ui.linkJob = null;
+      }
+    );
+    return html;
+  }
+  row(
+    "Link",
+    list.length ? "Plex · Refresh or relink" : "Plex · Link account",
+    "plex.tv/link",
+    ui.linkStatus || "Add your own and shared movie and TV libraries with a four-character code.",
+    () => {
+      const work = { pid, message: "Requesting a Plex code…" };
+      ui.linkJob = work;
+      const active = () => current() && ui.linkJob === work;
+      const redraw = () => ui.render({ refreshModel: false });
+      (async () => {
+        try {
+          const resources = await authorise(
+            (code) => {
+              work.code = code;
+              work.message = "Checking secure server connections…";
+              void redraw();
+            },
+            active,
+            (users, error) =>
+              new Promise((resolve) => {
+                if (!active()) return resolve(null);
+                work.users = users;
+                work.error = error;
+                const timer = setInterval(() => {
+                  if (!active()) work.answer?.(null);
+                }, 500);
+                work.answer = (value) => {
+                  clearInterval(timer);
+                  work.users = null;
+                  work.answer = null;
+                  ui.contentFocusKey = "mediaServers:plexLink";
+                  resolve(value);
+                };
+                ui.contentFocusKey = "mediaServers:plexHome" + users[0].uuid;
+                void redraw();
+              })
+          );
+          if (!active()) return;
+          const found = (await Promise.all(resources.map(discover))).filter(Boolean);
+          if (!active()) return;
+          if (found.length) {
+            for (const entry of found) {
+              const existing = list.find((s) => s.id === entry.id);
+              if (existing) {
+                entry.transcode = !!existing.transcode;
+                entry.enabled = existing.enabled;
+              }
+            }
+            commit(found);
+            ui.linkStatus =
+              found.length +
+              " of " +
+              resources.length +
+              " servers connected. Return Home to browse.";
+          } else
+            ui.linkStatus =
+              "No accessible HTTPS servers with movie or TV libraries. Check Plex access and try again.";
+        } catch (e) {
+          if (active())
+            ui.linkStatus =
+              e.message === "Code expired"
+                ? "Code expired. Select to retry."
+                : "Could not link. Check your network and try again. " +
+                  (/^HTTP \d+$/.test(e.message) ? e.message : "");
+        } finally {
+          if (active()) {
+            ui.linkJob = null;
+            await redraw();
+          }
+        }
+      })();
+    }
+  );
+  for (const s of list) {
+    row(
+      s.id,
+      s.name,
+      s.enabled ? "On" : "Off",
+      (s.home ? s.home + " · " : "") +
+        (s.owned ? "Owned" : "Shared") +
+        (s.relay ? " · Relay" : "") +
+        " · " +
+        s.libraries.map((l) => l.name).join(", ") +
+        " · Select to toggle",
+      () => commit(list.map((x) => (x.id === s.id ? { ...x, enabled: !x.enabled } : x)))
+    );
+    if (s.enabled)
+      row(
+        "Mode" + s.id,
+        s.name + " · Playback",
+        s.transcode ? "Transcode" : "Automatic",
+        s.transcode
+          ? "Request H.264 and AAC up to 1080p. Select for Automatic."
+          : "Try Direct Play first. Select to force server conversion.",
+        () => commit(list.map((x) => (x.id === s.id ? { ...x, transcode: !x.transcode } : x)))
+      );
+  }
+  if (list.length)
+    row("Remove", "Disconnect Plex", "", "Forget all linked Plex servers on this profile", () => {
+      commit([]);
+      ui.linkStatus = "Disconnected. You can also revoke Nuvio Link in Plex Authorised Devices.";
+      ui.contentFocusKey = "mediaServers:plexLink";
+    });
+  return html;
+}

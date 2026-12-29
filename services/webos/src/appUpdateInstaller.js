@@ -12,7 +12,7 @@ var path = require("path");
 var urlModule = require("url");
 var trustedCa = require("./trustedCa");
 
-var APP_ID = "space.nuvio.webos";
+var APP_ID = "org.local.tvlink";
 var MAX_IPK_BYTES = 64 * 1024 * 1024;
 var DOWNLOAD_IDLE_TIMEOUT_MS = 45000;
 var MAX_REDIRECTS = 5;

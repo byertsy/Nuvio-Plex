@@ -1,3 +1,4 @@
+import {plexSettings} from "./plexSettings.js";
 import { MediaServerRepository } from "../../../data/mediaserver/mediaServerRepository.js";
 import { ProfileManager } from "../../../core/profile/profileManager.js";
 import { I18n } from "../../../i18n/index.js";
@@ -5,6 +6,7 @@ const t = (key, params = []) => I18n.t(key, params, { fallback: key });
 export function renderMediaServersSection() {
   const pid = String(ProfileManager.getActiveProfileId());
   if (this.mediaServerProfileId !== pid) {
+    this.linkJob=null; this.linkStatus="";
     this.mediaServerProfileId = pid;
     this.mediaServerDraft = null;
     this.mediaServersView = "list";
@@ -20,6 +22,7 @@ export function renderMediaServersSection() {
     this.mediaServersView === view;
   const connection = MediaServerRepository.connection(view);
   const back = () => {
+    this.linkJob=null;
     this.mediaServerDraft = null;
     this.mediaServerError = null;
     this.mediaServersView = view === "list" ? null : "list";
@@ -197,6 +200,7 @@ export function renderMediaServersSection() {
     );
     body += this.renderActionRow({ focusKey: "mediaServers:remove", title: t("servers_remove") });
   } else {
+    body += plexSettings(this,pid,current);
     for (const entry of MediaServerRepository.connections()) {
       const id = `mediaServers:open:${entry.id}`;
       this.actionMap.set(id, () => {

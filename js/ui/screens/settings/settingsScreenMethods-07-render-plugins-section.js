@@ -42,7 +42,7 @@ export function createSettingsScreenMethods07() {
     renderContentDiscoverySection() {
       if (this.mediaServersView) return renderMediaServersSection.call(this);
       this.actionMap.set("contentDiscovery:servers", () => {
-        this.mediaServersView = "list";
+        this.linkJob=null; this.mediaServersView = "list";
         this.contentFocusKey = "mediaServers:back";
       });
       this.actionMap.set("contentDiscovery:addons", async () => {

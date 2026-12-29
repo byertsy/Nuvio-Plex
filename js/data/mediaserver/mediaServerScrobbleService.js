@@ -35,7 +35,7 @@ function stopTimer() {
 
 export const MediaServerScrobbleService = {
   isEnabled() {
-    return Boolean(active) || MediaServerRepository.connections().some((entry) => entry.enabled);
+    return Boolean(active) || MediaServerRepository.plexServers().some(s=>s.enabled) || MediaServerRepository.connections().some((entry) => entry.enabled);
   },
   start(context) {
     const playback = context?.serverPlayback;

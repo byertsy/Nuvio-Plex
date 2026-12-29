@@ -154,12 +154,12 @@ test("downloads, verifies and stages a release for LG's developer install servic
   assert.equal(spawned.options.detached, true);
   assert.equal(stagedAtSpawn.bytes.equals(BODY), true);
   assert.deepEqual(JSON.parse(spawned.options.env.NUVIO_UPDATE_PAYLOAD), {
-    id: "space.nuvio.webos",
+    id: "org.local.tvlink",
     ipkUrl: stagedAtSpawn.path,
     subscribe: true
   });
   assert.deepEqual(JSON.parse(spawned.options.env.NUVIO_UPDATE_LAUNCH), {
-    id: "space.nuvio.webos"
+    id: "org.local.tvlink"
   });
   assert.equal(fs.existsSync(stagedAtSpawn.path), false);
 });

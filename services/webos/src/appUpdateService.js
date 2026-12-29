@@ -2,8 +2,8 @@
 
 var appUpdateInstaller = require("./appUpdateInstaller");
 
-var SERVICE_ID = "space.nuvio.webos.service";
-var APP_ID = "space.nuvio.webos";
+var SERVICE_ID = "org.local.tvlink.service";
+var APP_ID = "org.local.tvlink";
 
 function registerAppUpdateCommands(service, options) {
   options = options || {};
