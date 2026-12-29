@@ -1,34 +1,23 @@
-# Nuvio-Plex
+# Byertsy webOS Homebrew repository
 
-**Nuvio Link 1.2.2 beta** adds Plex to the LG webOS edition of Nuvio. This unofficial build installs alongside the official app as `org.local.tvlink`. Its webOS package version is 1.9.4.
+Open **Homebrew Channel → Settings → Repositories → Add repository** and save this URL. Leave the default repository enabled.
 
-[Installation and privacy notes](LINK-README.md) · [Plex implementation](js/data/mediaserver/plexLink.js) · [Settings](js/ui/screens/settings/plexSettings.js) · [Tests](js/data/mediaserver/plexLink.test.mjs)
-
-## Review the changes
-
-The history separates an upstream snapshot, the Plex integration and the installer. Review the integration commit to see the changes without the upstream import or installer binaries.
-
-- **Sign-in and profiles.** Check short-code expiry, Plex Home PIN retry, user-specific tokens, disconnect behaviour and isolation between local profiles.
-- **Connections.** Check HTTPS endpoint selection, server identity checks, and fallback from direct connections to Relay.
-- **Player.** Check playback fallback, HLS session cleanup, authenticated subtitle loading, progress reporting and manual watched changes. The integration points are in [mediaServerRepository.js](js/data/mediaserver/mediaServerRepository.js), [manualServerWatched.js](js/data/mediaserver/manualServerWatched.js) and [mediaServerScrobbleService.js](js/data/mediaserver/mediaServerScrobbleService.js).
-- **Privacy.** Server tokens persist in local storage and its on-device backup until Plex is disconnected or the profile is removed. Playback and image URLs can contain credentials. A linked Home profile remains accessible after restart. Do not share raw logs or screenshots containing codes.
-
-Run the focused tests from the repository root with Node 24. Run `npm ci` first. These tests use simulated Plex responses and require no credentials.
-
-```sh
-node --test plex-link.test.mjs js/data/mediaserver/plexLink.test.mjs js/data/mediaserver/plexTransport.test.mjs
+```text
+https://raw.githubusercontent.com/byertsy/Nuvio-Plex/homebrew/apps.json
 ```
 
-The packaged UI was exercised in Chromium against simulated servers. Live Plex authentication, remote access, server conversion and LG hardware playback still need testing.
+Return to the catalogue and select **Nuvio Link**. If the list is stale, close Homebrew Channel and open it again.
 
-## Install the beta
+## Nuvio Link 1.2.2 beta
 
-Download [Nuvio-Link-1.2.2-beta.ipk](installer/Nuvio-Link-1.2.2-beta.ipk) and install it with webOS Dev Manager. It upgrades an earlier Nuvio Link in place. In Nuvio Link open **Settings → Content & Discovery → Media servers → Plex**. Link or relink at [plex.tv/link](https://plex.tv/link) and choose a Home user if prompted.
+[Source and installation notes](https://github.com/byertsy/Nuvio-Plex/blob/eb0b71df7387b5b3021e25f0728ae5200f7c3d27/LINK-README.md) · [Direct IPK](https://raw.githubusercontent.com/byertsy/Nuvio-Plex/eb0b71df7387b5b3021e25f0728ae5200f7c3d27/installer/Nuvio-Link-1.2.2-beta.ipk)
 
-SHA-256 is `feb93ff4852ea78322bb97248b8c43e525ad50a52273b9b911aa1a4733d6afb6`, also in [SHA256SUMS](installer/SHA256SUMS).
+The LG package ID is `org.local.tvlink` and its update version is **1.9.4**. It upgrades earlier Nuvio Link builds alongside the official Nuvio app. This is an independent beta, unaffiliated with Nuvio, Plex or LG.
 
-## Build and provenance
+After installation open Settings → Content & Discovery → Media servers → Plex. Link using [plex.tv/link](https://plex.tv/link). Authorise only a code displayed by your own TV. The selected Plex user stays linked and server tokens are stored locally. Disconnect before handing over the TV. Avoid sharing logs.
 
-Use Node 24 on Linux. Run `npm ci` followed by `npm run package:webos`. The installer is the unmodified output of that command, renamed. See [build notes](LINK-README.md).
+## Publishing updates
 
-Based on [NuvioTVSmart 1.9.0](https://github.com/NuvioMedia/NuvioTVSmart/tree/b46cb504adb63913132e88be88be7b76681cb34e). See the [original README](UPSTREAM.md) and [GPL licence](LICENSE). Original upstream workflows are archived in `upstream-workflows/` to avoid running upstream release jobs in this independent repository. This project is unaffiliated with Plex and Nuvio.
+This branch holds the catalogue. The installer URL is pinned to a reviewed commit so its bytes remain stable. For each new release check the IPK control data and appinfo.json, keep the same application ID, increment the webOS version, then update the source link, installer URL, size in bytes and SHA-256 in apps.json together. Do not replace a binary under an existing version. Homebrew Channel checks the package version and offers manual installation of published updates.
+
+Glasshouse add-ons require Glasshouse registration. See [Compact Inputs](https://github.com/byertsy/glasshouse-input) for its separate installation process.

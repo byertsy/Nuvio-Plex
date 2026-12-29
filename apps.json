@@ -1,0 +1,33 @@
+{
+  "paging": {
+    "page": 1,
+    "count": 1,
+    "maxPage": 1,
+    "itemsTotal": 1,
+    "prevUrl": null,
+    "nextUrl": null
+  },
+  "packages": [
+    {
+      "id": "org.local.tvlink",
+      "title": "Nuvio Link",
+      "iconUri": "https://raw.githubusercontent.com/byertsy/Nuvio-Plex/homebrew/nuvio.png",
+      "shortDescription": "Unofficial Nuvio Link 1.2.2 beta for LG webOS. Link your Plex account in Settings > Content & Discovery > Media servers. Supports owned and shared libraries. This build stores server credentials on the TV. Use only on a trusted device.",
+      "manifest": {
+        "id": "org.local.tvlink",
+        "version": "1.9.4",
+        "type": "web",
+        "title": "Nuvio Link",
+        "appDescription": "Nuvio Link 1.2.2 beta with Plex libraries and webOS network fallback.",
+        "iconUri": "https://raw.githubusercontent.com/byertsy/Nuvio-Plex/homebrew/nuvio.png",
+        "sourceUrl": "https://github.com/byertsy/Nuvio-Plex/tree/eb0b71df7387b5b3021e25f0728ae5200f7c3d27",
+        "rootRequired": false,
+        "ipkUrl": "https://raw.githubusercontent.com/byertsy/Nuvio-Plex/eb0b71df7387b5b3021e25f0728ae5200f7c3d27/installer/Nuvio-Link-1.2.2-beta.ipk",
+        "ipkHash": {
+          "sha256": "feb93ff4852ea78322bb97248b8c43e525ad50a52273b9b911aa1a4733d6afb6"
+        },
+        "ipkSize": 18302004
+      }
+    }
+  ]
+}

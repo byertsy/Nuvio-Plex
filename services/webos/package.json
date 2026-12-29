@@ -1,5 +1,0 @@
-{
-  "name": "org.local.tvlink.service",
-  "private": true,
-  "main": "src/index.js"
-}
