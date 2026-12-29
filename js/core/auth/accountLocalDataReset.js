@@ -59,7 +59,8 @@ const ACCOUNT_LOCAL_STORAGE_PREFIXES = [
   "cloudLibraryPlaybackSessions:",
   "cloudLibraryPlaybackProgress:",
   "libraryTraktState:",
-  "traktCachedStats:"
+  "traktCachedStats:",
+  "tvlink.plex.v1."
 ];
 
 // Android TV keeps torrent settings in a standalone device store when the

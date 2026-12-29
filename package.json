@@ -2,13 +2,13 @@
   "name": "nuvio-tv-smart",
   "private": true,
   "type": "module",
-  "version": "1.9.2",
+  "version": "1.9.3",
   "engines": {
     "node": "^22.22.3 || ^24.15.0 || >=26.0"
   },
   "scripts": {
     "build": "node ./scripts/build.mjs",
-    "test": "npm run build && node --test --test-timeout=300000 \"js/**/*.test.mjs\" \"scripts/test-*.{mjs,cjs}\" \"tests/test-*.mjs\" \"vega/{companion,src}/*.test.mjs\"",
+    "test": "npm run build && node --test --test-timeout=300000 plex-link.test.mjs \"js/**/*.test.mjs\" \"scripts/test-*.{mjs,cjs}\" \"tests/test-*.mjs\" \"vega/{companion,src}/*.test.mjs\"",
     "prepare": "husky || true",
     "build:on-release": "node ./scripts/release-build-poller.mjs",
     "install:webos": "node ./scripts/ares-install-webos.mjs",

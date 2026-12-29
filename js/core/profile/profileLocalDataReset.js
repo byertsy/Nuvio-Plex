@@ -4,6 +4,7 @@ import {
   packProfileEnvelope,
   unpackProfileEnvelope
 } from "../storage/profileEnvelopePacking.js";
+import { plexServersKey, sweepPlexTokens } from "../../data/mediaserver/plexTokens.js";
 
 const PROFILE_MAP_KEYS = new Set([
   "streamLinkCache",
@@ -46,6 +47,7 @@ export function clearProfileLocalData(profileId) {
   const keys = Array.from({ length: storage.length }, (_, index) => storage.key(index));
   for (const key of keys) {
     if (
+      key === plexServersKey(id) ||
       key === `cloudLibraryPlaybackSessions:${id}` ||
       key === `cloudLibraryPlaybackProgress:${id}` ||
       (key.startsWith("libraryTraktState:") && key.endsWith(`:${id}`))
@@ -124,4 +126,6 @@ export function clearProfileLocalData(profileId) {
         throw new Error("Profile data removal failed");
     }
   }
+  // Shared artwork caches may still hold links signed for this profile.
+  sweepPlexTokens();
 }

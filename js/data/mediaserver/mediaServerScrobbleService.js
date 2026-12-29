@@ -5,6 +5,17 @@ let timer = null;
 let latest = null;
 let chain = Promise.resolve();
 
+// Plex drops a conversion it has not heard about for a few minutes, so a paused one
+// is kept alive. The limit stops a forgotten TV from holding the server all night.
+const KEEPALIVE_INTERVAL_MS = 30000;
+const KEEPALIVE_LIMIT_MS = 60 * 60 * 1000;
+
+function needsKeepalive(playback) {
+  return (
+    String(playback?.connectionId || "").startsWith("plex-") && playback.playMethod !== "DirectPlay"
+  );
+}
+
 function sameSession(left, right) {
   return Boolean(
     left &&
@@ -22,7 +33,12 @@ function send(playback, event, context) {
   chain = chain
     .catch(() => {})
     .then(() =>
-      MediaServerRepository.report(playback, event, position, event === "pause" || event === "stop")
+      MediaServerRepository.report(
+        playback,
+        event,
+        position,
+        ["pause", "stop", "keepalive"].includes(event)
+      )
     )
     .catch(() => {});
   return chain;
@@ -35,7 +51,11 @@ function stopTimer() {
 
 export const MediaServerScrobbleService = {
   isEnabled() {
-    return Boolean(active) || MediaServerRepository.plexServers().some(s=>s.enabled) || MediaServerRepository.connections().some((entry) => entry.enabled);
+    return (
+      Boolean(active) ||
+      MediaServerRepository.plexServers().some((s) => s.enabled) ||
+      MediaServerRepository.connections().some((entry) => entry.enabled)
+    );
   },
   start(context) {
     const playback = context?.serverPlayback;
@@ -61,6 +81,12 @@ export const MediaServerScrobbleService = {
     if (!sameSession(active, context?.serverPlayback)) return;
     send(active, "pause", context);
     latest = context;
+    if (!needsKeepalive(active)) return;
+    let remaining = Math.floor(KEEPALIVE_LIMIT_MS / KEEPALIVE_INTERVAL_MS);
+    timer = setInterval(() => {
+      if (!active || remaining-- <= 0) return stopTimer();
+      send(active, "keepalive", latest);
+    }, KEEPALIVE_INTERVAL_MS);
   },
   stop(context) {
     stopTimer();

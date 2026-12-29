@@ -379,9 +379,15 @@ export const MediaServerRepository = {
   connections(id) {
     return MediaServerStore.get(id).connections;
   },
-  plexServers(pid=profile()){return link.servers(pid);},
+  plexServers(pid = profile()) {
+    return link.servers(pid);
+  },
+  // Every linked server, for screens that only need its name and libraries.
+  allServers() {
+    return [...this.plexServers(), ...this.connections()];
+  },
   connection(id, pid) {
-    if(String(id).startsWith("plex-"))return this.plexServers(pid).find(s=>s.id===id);
+    if (String(id).startsWith("plex-")) return this.plexServers(pid).find((s) => s.id === id);
     return this.connections(pid).find((entry) => entry.id === id);
   },
   async connect({ providerId, address, username, password, connectionId = null }) {
@@ -508,7 +514,7 @@ export const MediaServerRepository = {
     globalThis.document?.dispatchEvent?.(new CustomEvent("nuvio:media-servers-changed"));
   },
   addons() {
-    return [...link.plexAddons(link.servers(profile())),...this.standardAddons()];
+    return [...link.plexAddons(link.servers(profile())), ...this.standardAddons()];
   },
   standardAddons() {
     return this.connections()
@@ -573,10 +579,12 @@ export const MediaServerRepository = {
   },
   async catalog({ addonBaseUrl, catalogId, type, skip = 0, extraArgs = {}, signal }) {
     const pid = profile();
-    if(String(addonBaseUrl).startsWith("nuvio-server://plex-")){
-      const s=link.servers(pid).find(x=>x.enabled && addonBaseUrl.split("?")[0]==="nuvio-server://"+x.id);
-      if(!s)return {status:"error",message:"servers_failure_not_found"};
-      return link.catalog(s,{addonBaseUrl,catalogId,type,skip,extraArgs,signal});
+    if (String(addonBaseUrl).startsWith("nuvio-server://plex-")) {
+      const s = link
+        .servers(pid)
+        .find((x) => x.enabled && addonBaseUrl.split("?")[0] === "nuvio-server://" + x.id);
+      if (!s) return { status: "error", message: "servers_failure_not_found" };
+      return link.catalog(s, { addonBaseUrl, catalogId, type, skip, extraArgs, signal });
     }
     const connection = this.fromBase(addonBaseUrl);
     if (!connection?.enabled) return { status: "error", message: "servers_failure_not_found" };
@@ -716,9 +724,14 @@ export const MediaServerRepository = {
     const pid = profile();
     const ref = parseServerItem(id);
     if (!ref) return null;
-    if(ref.connectionId.startsWith("plex-")) {
-      const s=link.servers(pid).find(x=>x.enabled && x.id===ref.connectionId);
-      return s?link.meta(s,ref.itemId,signal,(meta,items)=>{if(profile()===pid && this.connection(s.id,pid)?.enabled) projectServerUserState(meta,items,pid);}):null;
+    if (ref.connectionId.startsWith("plex-")) {
+      const s = link.servers(pid).find((x) => x.enabled && x.id === ref.connectionId);
+      return s
+        ? link.meta(s, ref.itemId, signal, (meta, items) => {
+            if (profile() === pid && this.connection(s.id, pid)?.enabled)
+              projectServerUserState(meta, items, pid);
+          })
+        : null;
     }
     const connection = this.connection(ref.connectionId);
     if (!connection?.enabled) return null;
@@ -766,9 +779,11 @@ export const MediaServerRepository = {
   },
   async streams(base, type, videoId, signal) {
     const pid = profile();
-    if(String(base).startsWith("nuvio-server://plex-")) {
-      const s=link.servers(pid).find(x=>x.enabled && base.split("?")[0]==="nuvio-server://"+x.id);
-      return link.streams(s,parseServerItem(videoId),signal);
+    if (String(base).startsWith("nuvio-server://plex-")) {
+      const s = link
+        .servers(pid)
+        .find((x) => x.enabled && base.split("?")[0] === "nuvio-server://" + x.id);
+      return link.streams(s, parseServerItem(videoId), signal);
     }
     const connection = this.fromBase(base);
     if (!connection?.enabled) return { status: "success", data: [] };
@@ -905,13 +920,13 @@ export const MediaServerRepository = {
       return { status: "error", message: error?.message || "servers_failure_unreachable" };
     }
   },
-  async resolve(stream, { allowDirectPlay = true } = {}) {
+  async resolve(stream, { allowDirectPlay = true, allowDirectStream = true } = {}) {
     const target = (stream.clientResolve || stream.raw?.clientResolve)?.mediaServer;
     if (!target) return { status: "unavailable" };
     const pid = profile();
-    if(target.connectionId.startsWith("plex-")) {
-      const s=link.servers(pid).find(x=>x.enabled && x.id===target.connectionId);
-      return link.resolve(s,target,stream,pid,allowDirectPlay);
+    if (target.connectionId.startsWith("plex-")) {
+      const s = link.servers(pid).find((x) => x.enabled && x.id === target.connectionId);
+      return link.resolve(s, target, stream, pid, allowDirectPlay, allowDirectStream);
     }
     const connection = this.connection(target.connectionId, pid);
     if (!connection?.enabled) return { status: "unavailable" };
@@ -1010,7 +1025,8 @@ export const MediaServerRepository = {
   },
   async report(playback, event, positionMs, paused) {
     const connection = this.connection(playback.connectionId, playback.profileId);
-    if(playback.connectionId?.startsWith("plex-"))return link.report(connection,playback,event,positionMs,paused);
+    if (playback.connectionId?.startsWith("plex-"))
+      return link.report(connection, playback, event, positionMs, paused);
     if (!connection) return;
     const path =
       event === "start"
@@ -1059,10 +1075,12 @@ export const MediaServerRepository = {
       Number.isInteger(Number(item.episode)) &&
       Number(item.episode) > 0
     ) {
-      if(direct.connectionId.startsWith("plex-")){
-        const data=await link.meta(connection,direct.itemId);
-        const matches=data.videos.filter(v=>v.season===Number(item.season)&&v.episode===Number(item.episode));
-        if(matches.length!==1)throw new Error("servers_watched_failed");
+      if (direct.connectionId.startsWith("plex-")) {
+        const data = await link.meta(connection, direct.itemId);
+        const matches = data.videos.filter(
+          (v) => v.season === Number(item.season) && v.episode === Number(item.episode)
+        );
+        if (matches.length !== 1) throw new Error("servers_watched_failed");
         return [parseServerItem(matches[0].id)];
       }
       const episode = await findServerEpisode(connection, direct.itemId, item);
@@ -1080,7 +1098,8 @@ export const MediaServerRepository = {
       JSON.stringify(connection) !== JSON.stringify(connectionSnapshot)
     )
       throw new Error("servers_watched_failed");
-    if(target.connectionId.startsWith("plex-"))return link.watched(connection,target.itemId,played);
+    if (target.connectionId.startsWith("plex-"))
+      return link.watched(connection, target.itemId, played);
     const endpoint = serverEndpoint(connection, "played", target.itemId);
     await mediaServerRequest(connection, endpoint.path, {
       method: played ? "POST" : "DELETE",

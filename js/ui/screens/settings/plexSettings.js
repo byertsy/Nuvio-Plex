@@ -1,5 +1,12 @@
 // Unofficial Nuvio Link extension, GPL-3.0, 29 December 2026.
-import { servers, save, authorise, discover } from "../../../data/mediaserver/plexLink.js";
+import {
+  servers,
+  save,
+  authorise,
+  refresh,
+  needsRelink
+} from "../../../data/mediaserver/plexLink.js";
+import { HomeCatalogSnapshotStore } from "../../../data/local/homeCatalogSnapshotStore.js";
 import { MediaServerRepository } from "../../../data/mediaserver/mediaServerRepository.js";
 export function plexSettings(ui, pid, current) {
   let html = "";
@@ -97,22 +104,20 @@ export function plexSettings(ui, pid, current) {
               })
           );
           if (!active()) return;
-          const found = (await Promise.all(resources.map(discover))).filter(Boolean);
+          const found = (await Promise.all(resources.map((s) => refresh(s, list)))).filter(Boolean);
           if (!active()) return;
           if (found.length) {
-            for (const entry of found) {
-              const existing = list.find((s) => s.id === entry.id);
-              if (existing) {
-                entry.transcode = !!existing.transcode;
-                entry.enabled = existing.enabled;
-              }
-            }
-            commit(found);
+            commit(found.map((entry) => entry.server));
+            void HomeCatalogSnapshotStore.clearProfile(pid);
+            const online = found.filter((entry) => entry.online).length;
+            const offline = found.length - online;
             ui.linkStatus =
-              found.length +
+              online +
               " of " +
               resources.length +
-              " servers connected. Return Home to browse.";
+              " servers connected." +
+              (offline ? " Kept " + offline + " that did not answer." : "") +
+              " Return Home to browse.";
           } else
             ui.linkStatus =
               "No accessible HTTPS servers with movie or TV libraries. Check Plex access and try again.";
@@ -140,6 +145,7 @@ export function plexSettings(ui, pid, current) {
       (s.home ? s.home + " · " : "") +
         (s.owned ? "Owned" : "Shared") +
         (s.relay ? " · Relay" : "") +
+        (needsRelink(s) ? " · Sign-in expired, relink above" : "") +
         " · " +
         s.libraries.map((l) => l.name).join(", ") +
         " · Select to toggle",
@@ -151,14 +157,15 @@ export function plexSettings(ui, pid, current) {
         s.name + " · Playback",
         s.transcode ? "Transcode" : "Automatic",
         s.transcode
-          ? "Request H.264 and AAC up to 1080p. Select for Automatic."
-          : "Try Direct Play first. Select to force server conversion.",
+          ? "Always convert to H.264 and AAC up to 1080p. Select for Automatic."
+          : "Play the original, converting only if the TV cannot. Select to always convert.",
         () => commit(list.map((x) => (x.id === s.id ? { ...x, transcode: !x.transcode } : x)))
       );
   }
   if (list.length)
     row("Remove", "Disconnect Plex", "", "Forget all linked Plex servers on this profile", () => {
       commit([]);
+      void HomeCatalogSnapshotStore.clearProfile(pid);
       ui.linkStatus = "Disconnected. You can also revoke Nuvio Link in Plex Authorised Devices.";
       ui.contentFocusKey = "mediaServers:plexLink";
     });

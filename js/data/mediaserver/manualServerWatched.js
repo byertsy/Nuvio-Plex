@@ -164,7 +164,10 @@ export async function applyManualServerWatched(items, played, operation) {
   const failed = new Set();
   let hadFailure = false;
   const snapshots = new Map(
-    [...MediaServerRepository.connections(operation.pid),...MediaServerRepository.plexServers(operation.pid)].map((entry) => [entry.id, entry])
+    [
+      ...MediaServerRepository.connections(operation.pid),
+      ...MediaServerRepository.plexServers(operation.pid)
+    ].map((entry) => [entry.id, entry])
   );
   // Native writes are authoritative. Only failed entries are restored, provided
   // no newer action has touched that entry. Stop subsequent chunks on failure.

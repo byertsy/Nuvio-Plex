@@ -140,6 +140,17 @@ function formatConsoleArgument(value) {
   return truncate(formatObject(value), MAX_ARGUMENT_LENGTH);
 }
 
+// Plex links carry the server token. Keep it out of this buffer and of the
+// platform log, both of which people share when they report a problem.
+const PLEX_TOKEN_PATTERN = /(X-Plex-Token["']?\s*(?:=|%3D|:)\s*["']?)[\w.-]+/gi;
+
+function redactConsoleArgument(value) {
+  if (typeof value !== "string" && (value === null || typeof value !== "object")) return value;
+  const text = typeof value === "string" ? value : formatConsoleArgument(value);
+  const redacted = text.replace(PLEX_TOKEN_PATTERN, "$1[redacted]");
+  return redacted === text ? value : redacted;
+}
+
 function notifyListeners() {
   listeners.forEach((listener) => {
     try {
@@ -178,17 +189,20 @@ export function installConsoleDebugBuffer() {
   originalError = typeof consoleRef.error === "function" ? consoleRef.error : function () {};
   originalInfo = typeof consoleRef.info === "function" ? consoleRef.info : function () {};
 
-  consoleRef.warn = function (...args) {
+  consoleRef.warn = function (...rawArgs) {
+    const args = rawArgs.map(redactConsoleArgument);
     captureConsoleEvent("warn", args);
     return originalWarn.apply(this, args);
   };
 
-  consoleRef.error = function (...args) {
+  consoleRef.error = function (...rawArgs) {
+    const args = rawArgs.map(redactConsoleArgument);
     captureConsoleEvent("error", args);
     return originalError.apply(this, args);
   };
 
-  consoleRef.info = function (...args) {
+  consoleRef.info = function (...rawArgs) {
+    const args = rawArgs.map(redactConsoleArgument);
     // The Tizen diagnostics toggle also covers AVPlay seek and source
     // diagnostics, so capture those families. Buffering-progress lines stay
     // out: they are emitted per percent and would push the useful events out

@@ -708,3 +708,15 @@ test("missing, failing, or hanging IndexedDB degrades gracefully within timeout 
   assert.equal(readTimeoutResult.ok, false);
   assert.ok(Date.now() - readStart < 500, "hung read must respect bounded timeout");
 });
+
+test("a disconnected Plex login is not restored from the backup on the next start", async () => {
+  const link = await import("../../data/mediaserver/plexLink.js");
+  link.save("1", [{ id: "plex-a", token: "SECRET", addresses: [], libraries: [] }]);
+  await LocalStoreBackup.seedFromLocalStorage();
+  await LocalStoreBackup.flush();
+  link.save("1", []);
+  await LocalStoreBackup.flush();
+  LocalStoreBackup.resetForTests();
+  await LocalStoreBackup.hydrateMissingFromBackup();
+  assert.deepEqual(link.servers("1"), []);
+});

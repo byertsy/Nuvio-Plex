@@ -1,18 +1,26 @@
 // Unofficial webOS extension, 29 December 2026. GPL-3.0.
 // Only Plex handles passwords, MFA, and approval. Keep the account token transient.
+import { LocalStore } from "../../core/storage/localStore.js";
+import { plexServersKey, sweepPlexTokens } from "./plexTokens.js";
 const api = "https://plex.tv/api/v2/";
-const key = (pid) => "tvlink.plex.v1." + pid;
 export function servers(pid) {
-  try {
-    return JSON.parse(localStorage.getItem(key(pid)) || "[]");
-  } catch {
-    return [];
-  }
+  const list = LocalStore.get(plexServersKey(pid), []);
+  return Array.isArray(list) ? list : [];
 }
+// LocalStore mirrors its values to a backup that is restored at startup, so the
+// list must be written and removed through it or a disconnect would be undone.
 export function save(pid, list) {
+  const previous = servers(pid);
   routes.clear();
-  if (list.length) localStorage.setItem(key(pid), JSON.stringify(list));
-  else localStorage.removeItem(key(pid));
+  signedOut.clear();
+  if (list.length) LocalStore.setRaw(plexServersKey(pid), JSON.stringify(list));
+  else LocalStore.remove(plexServersKey(pid));
+  const replacements = new Map();
+  for (const before of previous) {
+    const after = list.find((s) => s.id === before.id);
+    if (after && after.token !== before.token) replacements.set(before.token, after.token);
+  }
+  sweepPlexTokens(replacements);
 }
 function client() {
   let id = localStorage.getItem("tvlink.client");
@@ -28,7 +36,7 @@ function headers(token) {
   return {
     Accept: "application/json",
     "X-Plex-Product": "Nuvio Link",
-    "X-Plex-Version": "1.2",
+    "X-Plex-Version": "1.2.1",
     "X-Plex-Device": "LG TV",
     "X-Plex-Device-Name": "Nuvio Link on LG TV",
     "X-Plex-Provides": "player",
@@ -103,7 +111,7 @@ export async function selectHome(token, choose, active) {
         throw new Error("Profile unavailable");
       return { token: result.authToken, home };
     } catch (e) {
-      if (!["HTTP 403", "HTTP 422"].includes(e.message)) throw e;
+      if (!["HTTP 401", "HTTP 403", "HTTP 422"].includes(e.message)) throw e;
       error = "Plex declined that profile or PIN. Select again.";
     }
   }
@@ -196,14 +204,39 @@ async function verify(address, machine) {
   const result = await request(address + "/identity", null, "GET", 4500);
   if (result?.MediaContainer?.machineIdentifier !== machine) throw new Error("Identity mismatch");
 }
-export async function discover(s) {
+function serverId(s) {
+  return "plex-" + s.clientIdentifier + (s.home ? "." + s.home.uuid : "");
+}
+// A relink replaces the server list. A server Plex still offers but that did not
+// answer (switched off, network trouble) keeps its entry with the new credential.
+export async function refresh(resource, existing) {
+  const status = {};
+  const found = await discover(resource, status);
+  const saved = existing.find((s) => s.id === serverId(resource));
+  if (found)
+    return {
+      server: saved ? { ...found, transcode: !!saved.transcode, enabled: saved.enabled } : found,
+      online: true
+    };
+  if (!saved || status.answered || !resource.accessToken) return null;
+  const addresses = [...new Set([...candidates(resource), ...saved.addresses])];
+  return { server: { ...saved, token: resource.accessToken, addresses }, online: false };
+}
+export async function discover(s, status = {}) {
   const machine = s.clientIdentifier;
   if (!s.accessToken || !/^[a-zA-Z0-9_-]+$/.test(machine || "")) return null;
   const addresses = [...new Set(candidates(s))];
   for (const address of addresses) {
     try {
       await verify(address, machine);
-      const response = await request(address + "/library/sections", s.accessToken);
+      let response;
+      try {
+        response = await request(address + "/library/sections", s.accessToken);
+      } catch (e) {
+        if (/^HTTP 4/.test(e.message)) status.answered = true;
+        throw e;
+      }
+      status.answered = true;
       const libraries = (response.MediaContainer.Directory || [])
         .filter((d) => ["movie", "show"].includes(d.type))
         .map((d) => ({
@@ -214,7 +247,7 @@ export async function discover(s) {
         }));
       if (libraries.length)
         return {
-          id: "plex-" + machine + (s.home ? "." + s.home.uuid : ""),
+          id: serverId(s),
           home: s.home?.name,
           machine,
           address,
@@ -233,11 +266,16 @@ export async function discover(s) {
   return null;
 }
 const routes = new Map();
+const signedOut = new Set();
+export const needsRelink = (s) => signedOut.has(s.id);
 async function get(s, path, signal) {
   const address = routes.get(s.id) || s.address;
   try {
-    return (await request(address + path, s.token, "GET", 9500, signal)).MediaContainer;
+    const data = await request(address + path, s.token, "GET", 9500, signal);
+    signedOut.delete(s.id);
+    return data.MediaContainer;
   } catch (e) {
+    if (e.message === "HTTP 401") signedOut.add(s.id);
     if (signal?.aborted || /^HTTP 4/.test(e.message)) throw e;
     for (const alt of s.addresses.filter((a) => a !== address)) {
       if (signal?.aborted) break;
@@ -296,11 +334,42 @@ function id(s, x) {
 }
 function asset(s, path) {
   if (!/^\/library\/(metadata|parts)\/\d+\//.test(path || "")) return null;
-  const origin = routes.get(s.id) || s.address;
-  const u = new URL(path, origin);
-  if (u.origin !== origin || !u.pathname.startsWith("/library/")) return null;
+  const base = origin(s);
+  const u = new URL(path, base);
+  if (u.origin !== base || !u.pathname.startsWith("/library/")) return null;
   u.searchParams.set("X-Plex-Token", s.token);
   return u.href;
+}
+// Originals can be several megapixels each. Ask the server for the size a TV
+// row or backdrop needs, matching what Nuvio requests from Jellyfin.
+const POSTER = [400, 600];
+const BACKDROP = [1920, 1080];
+const STILL = [640, 360];
+function artwork(s, path, [width, height]) {
+  if (!asset(s, path)) return null;
+  const query = new URLSearchParams({
+    width: String(width),
+    height: String(height),
+    minSize: "1",
+    upscale: "0",
+    url: path,
+    "X-Plex-Token": s.token
+  });
+  return origin(s) + "/photo/:/transcode?" + query;
+}
+function failure(e) {
+  const message =
+    e?.message === "HTTP 401" ? "servers_failure_auth" : "servers_failure_unreachable";
+  return { status: "error", message };
+}
+function userState(x) {
+  return {
+    // A saved position means a rewatch is under way, so resume instead.
+    played: !!x.viewCount && !x.viewOffset,
+    positionMs: x.viewOffset || 0,
+    durationMs: x.duration || 0,
+    updatedAt: x.lastViewedAt * 1000 || null
+  };
 }
 function card(s, x) {
   const type = x.type === "movie" ? "movie" : "series";
@@ -310,14 +379,19 @@ function card(s, x) {
     apiType: type,
     name: x.title,
     description: x.summary || "",
-    poster: asset(s, x.thumb),
-    background: asset(s, x.art),
+    poster: artwork(s, x.thumb, POSTER),
+    background: artwork(s, x.art, BACKDROP),
     genres: (x.Genre || []).map((g) => g.tag),
     releaseInfo: String(x.year || ""),
     released: x.originallyAvailableAt,
     runtimeMinutes: x.duration / 60000 || null,
     serverItem: ref(s, x),
-    userData: { Played: !!x.viewCount, PlaybackPositionTicks: (x.viewOffset || 0) * 10000 }
+    userData: {
+      // Plex sets viewCount on a show as soon as one episode is watched.
+      Played:
+        x.type === "show" ? x.leafCount > 0 && x.viewedLeafCount >= x.leafCount : !!x.viewCount,
+      PlaybackPositionTicks: (x.viewOffset || 0) * 10000
+    }
   };
 }
 const success = (data) => ({ status: "success", data });
@@ -360,15 +434,24 @@ export async function catalog(
       catalogName: s.name,
       type
     });
-  } catch {
-    return { status: "error", message: "servers_failure_unreachable" };
+  } catch (e) {
+    return failure(e);
   }
 }
 async function item(s, n, signal) {
   if (!/^\d+$/.test(n)) throw new Error("Invalid rating key");
-  return (await get(s, "/library/metadata/" + n, signal)).Metadata[0];
+  const found = (await get(s, "/library/metadata/" + n, signal)).Metadata?.[0];
+  if (!found) throw new Error("Plex item missing");
+  return found;
 }
 export async function meta(s, n, signal, project) {
+  try {
+    return await details(s, n, signal, project);
+  } catch (e) {
+    throw new Error(failure(e).message, { cause: e });
+  }
+}
+async function details(s, n, signal, project) {
   const x = await item(s, n, signal);
   const result = card(s, x);
   result.videos = [];
@@ -382,9 +465,9 @@ export async function meta(s, n, signal, project) {
       season: e.parentIndex,
       episode: e.index,
       released: e.originallyAvailableAt,
-      thumbnail: asset(s, e.thumb),
+      thumbnail: artwork(s, e.thumb, STILL),
       overview: e.summary,
-      runtimeMinutes: e.duration / 60000,
+      runtimeMinutes: e.duration / 60000 || null,
       available: true
     }));
   }
@@ -398,7 +481,9 @@ export async function meta(s, n, signal, project) {
         ParentIndexNumber: y.parentIndex,
         RunTimeTicks: (y.duration || 0) * 10000,
         UserData: {
-          Played: !!y.viewCount && !y.viewOffset,
+          Played: userState(y).played,
+          // Keeps the watched mark while a title is being watched again.
+          PlayedBefore: !!y.viewCount,
           PlaybackPositionTicks: (y.viewOffset || 0) * 10000,
           LastPlayedDate: y.lastViewedAt ? new Date(y.lastViewedAt * 1000).toISOString() : null
         }
@@ -424,19 +509,14 @@ export async function streams(s, target, signal) {
               .join(" • "),
             addonName: "Plex · " + s.name,
             clientResolve: { mediaServer: { ...target, mediaSourceId: String(part.id) } },
-            serverUserState: {
-              played: !!x.viewCount,
-              positionMs: x.viewOffset || 0,
-              durationMs: x.duration || 0,
-              updatedAt: x.lastViewedAt * 1000 || null
-            },
+            serverUserState: userState(x),
             behaviorHints: { filename: part.file?.split(/[\\/]/).pop(), videoSize: part.size },
             serverItem: target
           };
         })
     );
-  } catch {
-    return { status: "error", message: "servers_failure_unreachable" };
+  } catch (e) {
+    return failure(e);
   }
 }
 const universal = "/video/:/transcode/universal/";
@@ -473,45 +553,110 @@ function subtitleTracks(s, part) {
     })
     .filter(Boolean);
 }
-export async function resolve(s, target, stream, pid, allowDirectPlay = true) {
+// "copy" keeps the original video and converts only what the TV cannot play.
+// "full" re-encodes to 1080p H.264, which any supported TV can play.
+function conversion(s, target, index, part, mode) {
+  const session = sessionId();
+  const burn = selectedEmbeddedSubtitle(part);
+  const copy = mode === "copy";
+  const query = new URLSearchParams({
+    path: "/library/metadata/" + target.itemId,
+    mediaIndex: String(index),
+    partIndex: "0",
+    protocol: "hls",
+    fastSeek: "1",
+    directPlay: "0",
+    directStream: copy ? "1" : "0",
+    directStreamAudio: copy ? "1" : "0",
+    videoResolution: copy ? "3840x2160" : "1920x1080",
+    maxVideoBitrate: copy ? "200000" : "10000",
+    videoQuality: "100",
+    subtitleSize: "100",
+    audioBoost: "100",
+    subtitles: burn ? "burn" : "none",
+    ...(burn ? { subtitleStreamID: String(burn.id) } : {}),
+    session,
+    "X-Plex-Session-Identifier": session,
+    hasMDE: "1",
+    "X-Plex-Client-Profile-Extra":
+      "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts" +
+      "&videoCodec=" +
+      (copy ? "h264,hevc" : "h264") +
+      "&audioCodec=" +
+      (copy ? "aac,ac3,eac3" : "aac") +
+      "&replace=true)"
+  });
+  for (const [k, v] of Object.entries(headers())) if (k !== "Accept") query.set(k, v);
+  return { session, query };
+}
+// Subtitles inside the file have no address of their own and are lost when the
+// file is converted. Burn one in only if the Plex user has it switched on.
+function selectedEmbeddedSubtitle(part) {
+  return (part.Stream || []).find((t) => Number(t.streamType) === 3 && t.selected && !t.key);
+}
+function copiesVideo(decision) {
+  return (decision?.Metadata || []).some((x) =>
+    (x.Media || []).some((m) =>
+      (m.Part || []).some((p) =>
+        (p.Stream || []).some((t) => Number(t.streamType) === 1 && t.decision === "copy")
+      )
+    )
+  );
+}
+const accepted = (decision) => !!decision && !(Number(decision.generalDecisionCode) >= 2000);
+async function convert(s, target, index, media, part, allowCopy) {
+  const copyable =
+    allowCopy &&
+    !s.relay &&
+    /^(h264|hevc)$/i.test(media.videoCodec || "") &&
+    !selectedEmbeddedSubtitle(part);
+  if (copyable) {
+    const attempt = conversion(s, target, index, part, "copy");
+    try {
+      const decision = await get(s, universal + "decision?" + attempt.query);
+      if (accepted(decision) && copiesVideo(decision))
+        return { ...attempt, playMethod: "DirectStream" };
+    } catch (e) {
+      if (e.message === "HTTP 401") throw e;
+    }
+  }
+  const attempt = conversion(s, target, index, part, "full");
+  if (!accepted(await get(s, universal + "decision?" + attempt.query)))
+    throw new Error("Plex declined conversion");
+  return { ...attempt, playMethod: "Transcode" };
+}
+export async function resolve(
+  s,
+  target,
+  stream,
+  pid,
+  allowDirectPlay = true,
+  allowDirectStream = true
+) {
   if (!s) return { status: "unavailable" };
   const x = await item(s, target.itemId);
   const index = (x.Media || []).findIndex((m) =>
     m.Part?.some((p) => String(p.id) === target.mediaSourceId)
   );
-  const part = x.Media?.[index]?.Part?.find((p) => String(p.id) === target.mediaSourceId);
+  const media = x.Media?.[index];
+  const part = media?.Part?.find((p) => String(p.id) === target.mediaSourceId);
   if (!part) return { status: "unavailable" };
-  const convert = s.transcode || !allowDirectPlay;
-  const playSessionId = sessionId();
-  let url;
-  if (convert) {
-    const q = new URLSearchParams({
-      path: "/library/metadata/" + target.itemId,
-      mediaIndex: String(index),
-      partIndex: "0",
-      protocol: "hls",
-      fastSeek: "1",
-      directPlay: "0",
-      directStream: "0",
-      directStreamAudio: "0",
-      videoResolution: "1920x1080",
-      maxVideoBitrate: "10000",
-      videoQuality: "100",
-      subtitleSize: "100",
-      audioBoost: "100",
-      subtitles: "none",
-      session: playSessionId,
-      "X-Plex-Session-Identifier": playSessionId,
-      hasMDE: "1",
-      "X-Plex-Client-Profile-Extra":
-        "add-transcode-target(type=videoProfile&context=streaming&protocol=hls&container=mpegts&videoCodec=h264&audioCodec=aac&replace=true)"
-    });
-    for (const [k, v] of Object.entries(headers())) if (k !== "Accept") q.set(k, v);
-    const decision = await get(s, universal + "decision?" + q);
-    if (!decision || Number(decision.generalDecisionCode) >= 2000)
-      throw new Error("Plex declined conversion");
-    q.set("X-Plex-Token", s.token);
-    url = origin(s) + universal + "start.m3u8?" + q;
+  let url,
+    playMethod = "DirectPlay",
+    playSessionId = sessionId();
+  if (s.transcode || !allowDirectPlay) {
+    const converted = await convert(
+      s,
+      target,
+      index,
+      media,
+      part,
+      !s.transcode && allowDirectStream
+    );
+    playMethod = converted.playMethod;
+    playSessionId = converted.session;
+    converted.query.set("X-Plex-Token", s.token);
+    url = origin(s) + universal + "start.m3u8?" + converted.query;
   } else url = asset(s, part.key || "/library/parts/" + part.id + "/file");
   if (!url) return { status: "unavailable" };
   const subtitles = subtitleTracks(s, part);
@@ -519,24 +664,18 @@ export async function resolve(s, target, stream, pid, allowDirectPlay = true) {
     ...target,
     profileId: pid,
     playSessionId,
-    playMethod: convert ? "Transcode" : "DirectPlay",
-    duration: x.duration || x.Media[index].duration,
+    playMethod,
+    duration: x.duration || media.duration,
     origin: origin(s)
-  };
-  const serverUserState = {
-    played: !!x.viewCount && !x.viewOffset,
-    positionMs: x.viewOffset || 0,
-    durationMs: x.duration || 0,
-    updatedAt: x.lastViewedAt * 1000 || null
   };
   return successStream({
     ...stream,
     url,
     subtitles,
-    serverUserState,
+    serverUserState: userState(x),
     serverPlayback: playback,
     raw: { ...stream.raw, subtitles, serverPlayback: playback },
-    mimeType: convert ? "application/x-mpegURL" : null
+    mimeType: playMethod === "DirectPlay" ? null : "application/x-mpegURL"
   });
 }
 function successStream(stream) {
@@ -580,10 +719,13 @@ export async function report(s, p, event, position, paused) {
     hasMDE: "1"
   };
   if (p.duration > 0) q.duration = String(Math.round(p.duration));
+  const converted = p.playMethod !== "DirectPlay";
   try {
     if (time > 0 || !stopped) await notify(s, p.origin, "/:/timeline", q, p.playSessionId);
   } finally {
-    if (stopped && p.playMethod === "Transcode")
+    if (event === "keepalive" && converted)
+      await notify(s, p.origin, universal + "ping", { session: p.playSessionId }, p.playSessionId);
+    if (stopped && converted)
       await notify(s, p.origin, universal + "stop", { session: p.playSessionId }, p.playSessionId);
   }
 }

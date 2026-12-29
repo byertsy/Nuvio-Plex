@@ -1,3 +1,4 @@
+/* global __NUVIO_LINK_BUILD__ */
 import { withRequestTimeout } from "../network/requestTimeout.js";
 
 const LATEST_RELEASE_URL = "https://api.github.com/repos/NuvioMedia/NuvioTVSmart/releases/latest";
@@ -161,8 +162,10 @@ export async function getLatestAppUpdate({
   if (typeof fetchImpl !== "function") {
     throw new Error("Fetch is unavailable");
   }
+  // Packaged Nuvio Link builds must not offer the official app as an update.
+  if (typeof __NUVIO_LINK_BUILD__ !== "undefined" && __NUVIO_LINK_BUILD__) return null;
   // VIDAA packages are updated by Nuvio TV Installer; the TV loads its local service at boot.
-  return null; // Unofficial local build, no upstream updates.
+  if (platform === "vidaa") return null;
 
   return withRequestTimeout(
     async (signal) => {

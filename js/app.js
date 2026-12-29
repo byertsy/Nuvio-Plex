@@ -55,6 +55,7 @@ import {
 import { getDeviceMemoryGb, isLowMemoryDevice } from "./platform/tvPerformancePolicy.js";
 import { LocalStore } from "./core/storage/localStore.js";
 import { LocalStoreBackup } from "./core/storage/localStoreBackup.js";
+import { sweepPlexTokens } from "./data/mediaserver/plexTokens.js";
 import { CollectionsStore } from "./data/local/collectionsStore.js";
 import { I18n } from "./i18n/index.js";
 import { setPhysicalArrowsProvider } from "./i18n/layoutDirection.js";
@@ -996,6 +997,8 @@ async function bootstrapApp() {
   // Capturing pre-existing keys is only needed once per install; keep the
   // synchronous localStorage walk off the first-paint path.
   runAfterFirstHomePaint(() => {
+    // Clears tokens an earlier build left behind after a disconnect.
+    sweepPlexTokens();
     void LocalStoreBackup.seedFromLocalStorage();
   });
   markBootStage("Loading language resources");

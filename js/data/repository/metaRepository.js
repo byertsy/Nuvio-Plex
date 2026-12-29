@@ -45,6 +45,10 @@ function mapAppExtrasCast(people) {
     .filter(Boolean);
 }
 
+function serverFailureMessage(error) {
+  return error?.message === "servers_failure_auth" ? error.message : "servers_failure_unreachable";
+}
+
 class MetaRepository {
   constructor() {
     this.metaCache = new BoundedCache(MAX_META_CACHE_ENTRIES);
@@ -61,8 +65,8 @@ class MetaRepository {
         return data
           ? { status: "success", data }
           : { status: "error", message: "servers_failure_not_found" };
-      } catch (_) {
-        return { status: "error", message: "servers_failure_unreachable" };
+      } catch (error) {
+        return { status: "error", message: serverFailureMessage(error) };
       }
     }
     const requestedType = String(type || "").trim();
@@ -134,8 +138,8 @@ class MetaRepository {
         return data
           ? { status: "success", data }
           : { status: "error", message: "servers_failure_not_found" };
-      } catch (_) {
-        return { status: "error", message: "servers_failure_unreachable" };
+      } catch (error) {
+        return { status: "error", message: serverFailureMessage(error) };
       }
     }
     const requestedType = String(type || "").trim();

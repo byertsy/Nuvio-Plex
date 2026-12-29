@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import * as link from "./js/data/mediaserver/plexLink.js";
 const store = new Map();
 global.localStorage = {
-  getItem: (k) => store.get(k),
+  getItem: (k) => store.get(k) ?? null,
   setItem: (k, v) => store.set(k, v),
   removeItem: (k) => store.delete(k)
 };

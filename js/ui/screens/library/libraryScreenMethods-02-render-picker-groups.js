@@ -104,7 +104,7 @@ export function createLibraryScreenMethods02() {
     },
     renderLibraryContentArea(state) {
       if (state.viewMode === LIBRARY_VIEW_MODE.SERVERS) {
-        const rows = MediaServerRepository.connections()
+        const rows = MediaServerRepository.allServers()
           .filter((connection) => connection.enabled)
           .map((connection) => {
             const libraries = connection.libraries.filter((library) => library.selected);

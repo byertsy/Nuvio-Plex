@@ -37,9 +37,18 @@ export function createPlayerScreenMethods35() {
   return {
     tryServerPlaybackFallback(streamCandidate = this.getCurrentStreamCandidate()) {
       const playback = streamCandidate?.serverPlayback || streamCandidate?.raw?.serverPlayback;
-      if (!this.activePlaybackUrl || playback?.playMethod !== "DirectPlay" || !canResolveMediaServerStream(streamCandidate)) return false;
+      // Plex first keeps the original video and converts the rest. If the TV rejects
+      // that too, ask once more for a full conversion.
+      const copiedByPlex = playback?.playMethod === "DirectStream" && String(playback.connectionId || "").startsWith("plex-");
+      if (
+        !this.activePlaybackUrl ||
+        (playback?.playMethod !== "DirectPlay" && !copiedByPlex) ||
+        !canResolveMediaServerStream(streamCandidate)
+      )
+        return false;
       if (playback.fallbackRequested) return true;
       playback.fallbackRequested = true;
+      if (copiedByPlex) void MediaServerRepository.report(playback, "stop", 0, true).catch(() => {});
       if (!this.pendingPlaybackRestore) {
         this.pendingPlaybackRestore = {
           timeSeconds: this.getPlaybackCurrentSeconds(),
@@ -50,6 +59,7 @@ export function createPlayerScreenMethods35() {
       }
       void this.playStreamCandidate(streamCandidate, {
         serverFallbackUrl: this.activePlaybackUrl,
+        allowDirectStream: !copiedByPlex,
         preservePlaybackState: true,
         mountToken: this.playerMountToken
       });
@@ -73,7 +83,8 @@ export function createPlayerScreenMethods35() {
             (this.activePlaybackUrl === options.serverFallbackUrl && this.getCurrentStreamCandidate()?.id === streamCandidate.id));
         try {
           const result = await MediaServerRepository.resolve(streamCandidate, {
-            allowDirectPlay: !options.serverFallbackUrl
+            allowDirectPlay: !options.serverFallbackUrl,
+            allowDirectStream: options.allowDirectStream !== false
           });
           if (!isCurrentRequest()) {
             if (result.status === "success" && options.serverFallbackUrl)

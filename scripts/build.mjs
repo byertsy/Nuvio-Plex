@@ -994,7 +994,8 @@ async function buildBundle() {
   const { version } = await readAppMetadata();
   const define = {
     "process.env.NODE_ENV": '"production"',
-    __NUVIO_APP_VERSION__: JSON.stringify(version)
+    __NUVIO_APP_VERSION__: JSON.stringify(version),
+    __NUVIO_LINK_BUILD__: "true"
   };
   const commonOptions = {
     bundle: true,
@@ -1293,7 +1294,8 @@ async function buildLegacyBundle() {
     plugins: [legacyBabelPlugin(), legacyRouteChunkPlugin()],
     define: {
       "process.env.NODE_ENV": '"production"',
-      __NUVIO_APP_VERSION__: JSON.stringify(version)
+      __NUVIO_APP_VERSION__: JSON.stringify(version),
+      __NUVIO_LINK_BUILD__: "true"
     },
     legalComments: "none"
   });

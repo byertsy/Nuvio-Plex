@@ -117,7 +117,9 @@ export function projectServerUserState(meta, items, profileId, now = Date.now())
       });
     }
     const locallyWatched = watched.some(matches);
-    if (state.played && !locallyWatched) {
+    // Plex reports a title being rewatched as unfinished but still watched before.
+    const watchedOnServer = state.played || item.UserData?.PlayedBefore === true;
+    if (watchedOnServer && !locallyWatched) {
       watchedUpdates.push({
         contentId: meta.id,
         contentType: meta.type,
@@ -129,7 +131,7 @@ export function projectServerUserState(meta, items, profileId, now = Date.now())
         episode,
         watchedAt: state.updatedAt || now
       });
-    } else if (!state.played && locallyWatched && item.UserData) {
+    } else if (!watchedOnServer && locallyWatched && item.UserData) {
       WatchedItemsStore.remove(
         meta.id,
         profileId,
