@@ -1,6 +1,11 @@
-# Nuvio Link 1.2.1 beta for LG webOS
+# Nuvio Link 1.2.2 beta for LG webOS
 
 Unofficial local modification of [NuvioTVSmart 1.9.0](https://github.com/NuvioMedia/NuvioTVSmart), 29 December 2026. GPL v3, see LICENSE. No affiliation with Plex or Nuvio.
+
+## Changes in 1.2.2
+
+- Some Plex servers let only app.plex.tv read their replies. If the TV applies that browser rule, Plex requests now go through the app's own network service, and converted video uses the TV's player. The service refuses redirects for these requests so the token cannot be sent elsewhere.
+- Every address of a server is checked at once, and a failed link says why for each server.
 
 ## Changes in 1.2.1
 
@@ -12,7 +17,7 @@ Unofficial local modification of [NuvioTVSmart 1.9.0](https://github.com/NuvioMe
 
 ## Installation and setup
 
-Install Nuvio-Link-1.2.1-beta.ipk using webOS Dev Manager on a computer paired with the TV. Its app ID org.local.tvlink upgrades Nuvio Link 1.0 to 1.2. The official Nuvio app is separate. The LG package version is 1.9.3. On a fresh installation choose a local profile, Advanced and Modern.
+Install Nuvio-Link-1.2.2-beta.ipk using webOS Dev Manager on a computer paired with the TV. Its app ID org.local.tvlink upgrades Nuvio Link 1.0 to 1.2.1. The official Nuvio app is separate. The LG package version is 1.9.4. On a fresh installation choose a local profile, Advanced and Modern.
 
 1. Open Settings → Content & Discovery → Media servers → Plex · Refresh or relink (or Link account). Existing users should relink once to select a Plex Home user.
 2. Enter the four characters shown on the TV at https://plex.tv/link on your phone. Handle any two-factor authentication there. Never share the code.
@@ -40,7 +45,7 @@ Mocked Plex tests use no real credentials. Test on the target LG for network acc
 This source tree includes package and service ID changes, guest startup, disabled upstream updates, settings and Plex media handling. See js/data/mediaserver/plexLink.js and js/ui/screens/settings/plexSettings.js, the media server repository, manual watched and scrobble modules. All changes dated 29 December 2026. Reviewed against the Android TV 1.2.0-beta.11 implementation. Build with Node 24 on Linux using the example configuration.
 
     npm ci
-    node --test plex-link.test.mjs js/data/mediaserver/plexLink.test.mjs
+    node --test plex-link.test.mjs js/data/mediaserver/plexLink.test.mjs js/data/mediaserver/plexTransport.test.mjs
     npm run package:webos
 
-The generated org.local.tvlink_1.9.3_all.ipk is renamed for distribution.
+The generated org.local.tvlink_1.9.4_all.ipk is renamed for distribution.

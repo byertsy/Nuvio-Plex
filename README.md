@@ -1,6 +1,6 @@
 # Nuvio-Plex
 
-**Nuvio Link 1.2.1 beta** adds Plex to the LG webOS edition of Nuvio. This unofficial build installs alongside the official app as `org.local.tvlink`. Its webOS package version is 1.9.3.
+**Nuvio Link 1.2.2 beta** adds Plex to the LG webOS edition of Nuvio. This unofficial build installs alongside the official app as `org.local.tvlink`. Its webOS package version is 1.9.4.
 
 [Installation and privacy notes](LINK-README.md) · [Plex implementation](js/data/mediaserver/plexLink.js) · [Settings](js/ui/screens/settings/plexSettings.js) · [Tests](js/data/mediaserver/plexLink.test.mjs)
 
@@ -16,16 +16,16 @@ The history separates an upstream snapshot, the Plex integration and the install
 Run the focused tests from the repository root with Node 24. Run `npm ci` first. These tests use simulated Plex responses and require no credentials.
 
 ```sh
-node --test plex-link.test.mjs js/data/mediaserver/plexLink.test.mjs
+node --test plex-link.test.mjs js/data/mediaserver/plexLink.test.mjs js/data/mediaserver/plexTransport.test.mjs
 ```
 
 The packaged UI was exercised in Chromium against simulated servers. Live Plex authentication, remote access, server conversion and LG hardware playback still need testing.
 
 ## Install the beta
 
-Download [Nuvio-Link-1.2.1-beta.ipk](installer/Nuvio-Link-1.2.1-beta.ipk) and install it with webOS Dev Manager. It upgrades an earlier Nuvio Link in place. In Nuvio Link open **Settings → Content & Discovery → Media servers → Plex**. Link or relink at [plex.tv/link](https://plex.tv/link) and choose a Home user if prompted.
+Download [Nuvio-Link-1.2.2-beta.ipk](installer/Nuvio-Link-1.2.2-beta.ipk) and install it with webOS Dev Manager. It upgrades an earlier Nuvio Link in place. In Nuvio Link open **Settings → Content & Discovery → Media servers → Plex**. Link or relink at [plex.tv/link](https://plex.tv/link) and choose a Home user if prompted.
 
-SHA-256 is `91d15c521e5c06c4768e6c5d743e2d51c670138c481f229a117d38ba92eb91d2`, also in [SHA256SUMS](installer/SHA256SUMS).
+SHA-256 is `feb93ff4852ea78322bb97248b8c43e525ad50a52273b9b911aa1a4733d6afb6`, also in [SHA256SUMS](installer/SHA256SUMS).
 
 ## Build and provenance
 
