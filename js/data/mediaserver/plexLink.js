@@ -2,6 +2,7 @@
 // Only Plex handles passwords, MFA, and approval. Keep the account token transient.
 import { LocalStore } from "../../core/storage/localStore.js";
 import { plexFetch } from "./plexTransport.js";
+import { findPlexTitles, forgetPlexMatches, parseTitleRequest } from "./plexMatcher.js";
 import { plexServersKey, sweepPlexTokens } from "./plexTokens.js";
 const api = "https://plex.tv/api/v2/";
 export function servers(pid) {
@@ -14,6 +15,7 @@ export function save(pid, list) {
   const previous = servers(pid);
   routes.clear();
   signedOut.clear();
+  forgetPlexMatches();
   if (list.length) LocalStore.setRaw(plexServersKey(pid), JSON.stringify(list));
   else LocalStore.remove(plexServersKey(pid));
   const replacements = new Map();
@@ -37,7 +39,7 @@ function headers(token) {
   return {
     Accept: "application/json",
     "X-Plex-Product": "Nuvio Link",
-    "X-Plex-Version": "1.2.2",
+    "X-Plex-Version": "1.2.3",
     "X-Plex-Device": "LG TV",
     "X-Plex-Device-Name": "Nuvio Link on LG TV",
     "X-Plex-Provides": "player",
@@ -322,7 +324,7 @@ export function plexAddons(list) {
         types,
         resources: [
           { name: "catalog", types: [] },
-          { name: "stream", types, idPrefixes: ["server:"] },
+          { name: "stream", types },
           { name: "meta", types, idPrefixes: ["server:"] }
         ],
         catalogs: [
@@ -429,11 +431,14 @@ export async function catalog(
       type: type === "movie" ? "1" : "2"
     });
     if (search) query.set("title", String(extraArgs.search || ""));
-    const pages = await Promise.all(
+    const results = await Promise.allSettled(
       libs.map((l) =>
         get(s, "/library/sections/" + encodeURIComponent(l.id) + "/all?" + query, signal)
       )
     );
+    // One broken library must not hide the search results of the others.
+    const pages = results.filter((r) => r.status === "fulfilled").map((r) => r.value);
+    if (!pages.length && results.length) throw results[0].reason;
     const items = pages.flatMap((p) => p.Metadata || []).map((x) => card(s, x));
     const hasMore =
       !search &&
@@ -509,33 +514,63 @@ async function details(s, n, signal, project) {
     );
   return result;
 }
-export async function streams(s, target, signal) {
-  if (!s || target?.connectionId !== s.id) return success([]);
+function itemStreams(s, x) {
+  const target = ref(s, x);
+  return (x.Media || [])
+    .filter((m) => m.Part?.length === 1 && m.Part[0].accessible !== false)
+    .map((m) => {
+      const part = m.Part[0];
+      return {
+        id: s.id + ":" + part.id,
+        name: s.name,
+        title: x.title,
+        description: [m.videoResolution, m.videoCodec, m.audioCodec, m.container]
+          .filter(Boolean)
+          .join(" • "),
+        addonName: "Plex · " + s.name,
+        clientResolve: { mediaServer: { ...target, mediaSourceId: String(part.id) } },
+        serverUserState: userState(x),
+        behaviorHints: { filename: part.file?.split(/[\\/]/).pop(), videoSize: part.size },
+        serverItem: target
+      };
+    });
+}
+// `target` is a title opened from a Plex row. Otherwise `lookup` names a title from
+// any other row, which is matched against the libraries by its database ids.
+export async function streams(s, target, signal, lookup) {
+  if (!s || (target && target.connectionId !== s.id)) return success([]);
   try {
-    const x = await item(s, target.itemId, signal);
-    return success(
-      (x.Media || [])
-        .filter((m) => m.Part?.length === 1 && m.Part[0].accessible !== false)
-        .map((m) => {
-          const part = m.Part[0];
-          return {
-            id: s.id + ":" + part.id,
-            name: s.name,
-            title: x.title,
-            description: [m.videoResolution, m.videoCodec, m.audioCodec, m.container]
-              .filter(Boolean)
-              .join(" • "),
-            addonName: "Plex · " + s.name,
-            clientResolve: { mediaServer: { ...target, mediaSourceId: String(part.id) } },
-            serverUserState: userState(x),
-            behaviorHints: { filename: part.file?.split(/[\\/]/).pop(), videoSize: part.size },
-            serverItem: target
-          };
-        })
-    );
+    let items = target ? [target.itemId] : [];
+    const wanted = target ? null : parseTitleRequest(lookup?.videoId);
+    if (wanted) {
+      const { type } = lookup;
+      if (type === "series" && (wanted.season == null || !wanted.episode)) return success([]);
+      items = await findPlexTitles({
+        server: s,
+        type,
+        id: wanted.id,
+        get: (path) => get(s, path, signal),
+        describe: (id) => lookup.describe(type, id)
+      });
+      if (type === "series") items = await matchingEpisodes(s, items, wanted, signal);
+    }
+    const found = await Promise.all(items.map((n) => item(s, n, signal)));
+    return success(found.flatMap((x) => itemStreams(s, x)));
   } catch (e) {
+    // A remembered match may have been removed from the library.
+    forgetPlexMatches();
     return failure(e);
   }
+}
+async function matchingEpisodes(s, shows, { season, episode }, signal) {
+  const lists = await Promise.all(
+    shows.map((n) => get(s, "/library/metadata/" + n + "/allLeaves", signal))
+  );
+  return lists.flatMap((list) =>
+    (list.Metadata || [])
+      .filter((e) => e.parentIndex === season && e.index === episode)
+      .map((e) => String(e.ratingKey))
+  );
 }
 const universal = "/video/:/transcode/universal/";
 function origin(s) {

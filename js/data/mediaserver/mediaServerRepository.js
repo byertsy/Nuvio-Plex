@@ -59,6 +59,37 @@ const providerLookup = (ids = {}) =>
     .filter((name) => ids[name])
     .map((name) => `${name}.${ids[name]}`)
     .join(",");
+// What the installed catalogues know about a title, for finding it on a Plex server.
+async function describeTitle(type, id) {
+  const { metaRepository } = await import("../repository/metaRepository.js");
+  let timer;
+  try {
+    const timeout = new Promise((resolve) => {
+      timer = setTimeout(() => resolve(null), 5000);
+    });
+    const meta =
+      metaRepository.getCachedMeta(type, id) ||
+      (
+        await Promise.race([
+          metaRepository.getMetaFromAllAddons(type, id).catch(() => null),
+          timeout
+        ])
+      )?.data;
+    const known = { ...(meta || {}), videoId: id };
+    const ids = await externalIdsWithConversions({
+      ...known,
+      episode: type === "movie" ? null : 0
+    });
+    const year = /\d{4}/.exec(String(meta?.releaseInfo || meta?.year || meta?.released || ""));
+    return {
+      ids: Object.keys(ids).length ? ids : watchedExternalIds({ videoId: id }),
+      title: String(meta?.name || "").trim(),
+      year: year ? Number(year[0]) : null
+    };
+  } finally {
+    clearTimeout(timer);
+  }
+}
 const profile = () => String(ProfileManager.getActiveProfileId() || "1");
 export const isMediaServerBase = (base) => String(base || "").startsWith("nuvio-server://");
 export const parseServerItem = (id) => {
@@ -783,7 +814,11 @@ export const MediaServerRepository = {
       const s = link
         .servers(pid)
         .find((x) => x.enabled && base.split("?")[0] === "nuvio-server://" + x.id);
-      return link.streams(s, parseServerItem(videoId), signal);
+      return link.streams(s, parseServerItem(videoId), signal, {
+        type,
+        videoId,
+        describe: describeTitle
+      });
     }
     const connection = this.fromBase(base);
     if (!connection?.enabled) return { status: "success", data: [] };
