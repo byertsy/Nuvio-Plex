@@ -1,4 +1,5 @@
 import { isInlineHlsUrl } from "./inlineHlsPlaylist.js";
+import { isPlexDirectAccessBlocked } from "../../data/mediaserver/plexTransport.js";
 import * as internals from "./playerController.js";
 
 export function createPlayerControllerMethods12() {
@@ -57,7 +58,10 @@ export function createPlayerControllerMethods12() {
         // custom loaders and requests with headers on the JS pipeline.
         const webOsVersion = Platform.isWebOS() ? Platform.getWebOsMajorVersion() : 0;
         if (
-          ((webOsVersion > 0 && webOsVersion <= 4) || Platform.getName() === "vidaa") &&
+          ((webOsVersion > 0 && webOsVersion <= 4) ||
+            Platform.getName() === "vidaa" ||
+            // hls.js loads by script, which this server refuses. The TV's own player is not limited.
+            (webOsVersion > 0 && isPlexDirectAccessBlocked(url))) &&
           canPlayNativeHls &&
           !this.currentClearKeys &&
           !this.expiringHlsSession &&

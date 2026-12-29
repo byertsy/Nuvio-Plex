@@ -1,6 +1,7 @@
 // Unofficial webOS extension, 29 December 2026. GPL-3.0.
 // Only Plex handles passwords, MFA, and approval. Keep the account token transient.
 import { LocalStore } from "../../core/storage/localStore.js";
+import { plexFetch } from "./plexTransport.js";
 import { plexServersKey, sweepPlexTokens } from "./plexTokens.js";
 const api = "https://plex.tv/api/v2/";
 export function servers(pid) {
@@ -36,7 +37,7 @@ function headers(token) {
   return {
     Accept: "application/json",
     "X-Plex-Product": "Nuvio Link",
-    "X-Plex-Version": "1.2.1",
+    "X-Plex-Version": "1.2.2",
     "X-Plex-Device": "LG TV",
     "X-Plex-Device-Name": "Nuvio Link on LG TV",
     "X-Plex-Provides": "player",
@@ -45,27 +46,10 @@ function headers(token) {
     ...(token ? { "X-Plex-Token": token } : {})
   };
 }
-async function request(url, token, method = "GET", timeout = 10000, signal) {
-  const ctrl = new AbortController();
-  const abort = () => ctrl.abort();
-  if (signal?.aborted) abort();
-  signal?.addEventListener("abort", abort);
-  const timer = setTimeout(abort, timeout);
-  try {
-    const response = await fetch(url, {
-      method,
-      headers: headers(token),
-      signal: ctrl.signal,
-      credentials: "omit",
-      redirect: "error",
-      cache: "no-store"
-    });
-    if (!response.ok) throw new Error("HTTP " + response.status);
-    return await response.json();
-  } finally {
-    clearTimeout(timer);
-    signal?.removeEventListener("abort", abort);
-  }
+async function request(url, token, method = "GET", timeoutMs = 10000, signal) {
+  const response = await plexFetch(url, { method, headers: headers(token), timeoutMs, signal });
+  if (!response.ok) throw new Error("HTTP " + response.status);
+  return JSON.parse(response.text);
 }
 const homes = "https://clients.plex.tv/api/v2/home/users";
 export async function selectHome(token, choose, active) {
@@ -200,8 +184,8 @@ function candidates(s) {
     })
     .filter(Boolean);
 }
-async function verify(address, machine) {
-  const result = await request(address + "/identity", null, "GET", 4500);
+async function verify(address, machine, timeoutMs = 4500) {
+  const result = await request(address + "/identity", null, "GET", timeoutMs);
   if (result?.MediaContainer?.machineIdentifier !== machine) throw new Error("Identity mismatch");
 }
 function serverId(s) {
@@ -210,7 +194,7 @@ function serverId(s) {
 // A relink replaces the server list. A server Plex still offers but that did not
 // answer (switched off, network trouble) keeps its entry with the new credential.
 export async function refresh(resource, existing) {
-  const status = {};
+  const status = { reasons: [] };
   const found = await discover(resource, status);
   const saved = existing.find((s) => s.id === serverId(resource));
   if (found)
@@ -218,17 +202,48 @@ export async function refresh(resource, existing) {
       server: saved ? { ...found, transcode: !!saved.transcode, enabled: saved.enabled } : found,
       online: true
     };
-  if (!saved || status.answered || !resource.accessToken) return null;
+  const problem =
+    String(resource.name || "Plex") + ": " + [...new Set(status.reasons)].join(", ") + ".";
+  if (!saved || status.answered || !resource.accessToken)
+    return { server: null, online: false, problem };
   const addresses = [...new Set([...candidates(resource), ...saved.addresses])];
-  return { server: { ...saved, token: resource.accessToken, addresses }, online: false };
+  return {
+    server: { ...saved, token: resource.accessToken, addresses },
+    online: false,
+    problem
+  };
+}
+// Shown on the TV, so it must say what to look at without exposing addresses.
+function describe(e) {
+  if (e.reason === "timeout") return "no answer";
+  if (e.reason === "network") return "connection failed";
+  if (/^HTTP 40[13]$/.test(e.message)) return "refused access";
+  if (/^HTTP /.test(e.message)) return "answered with " + e.message;
+  if (e.message === "Identity mismatch") return "a different server answered";
+  return "sent an unreadable reply";
 }
 export async function discover(s, status = {}) {
+  const reasons = (status.reasons ||= []);
   const machine = s.clientIdentifier;
-  if (!s.accessToken || !/^[a-zA-Z0-9_-]+$/.test(machine || "")) return null;
+  if (!s.accessToken || !/^[a-zA-Z0-9_-]+$/.test(machine || "")) {
+    reasons.push("Plex gave no access to it");
+    return null;
+  }
   const addresses = [...new Set(candidates(s))];
-  for (const address of addresses) {
+  if (!addresses.length) reasons.push("no secure address, check Secure connections in Plex");
+  // Ask every address at once, since a server often lists several dead ones, but
+  // still take the best that answered: home network, then internet, then Relay.
+  const probes = addresses.map((address) =>
+    verify(address, machine, 8000).then(
+      () => null,
+      (e) => e
+    )
+  );
+  for (let i = 0; i < addresses.length; i += 1) {
+    const address = addresses[i];
     try {
-      await verify(address, machine);
+      const problem = await probes[i];
+      if (problem) throw problem;
       let response;
       try {
         response = await request(address + "/library/sections", s.accessToken);
@@ -261,7 +276,10 @@ export async function discover(s, status = {}) {
           libraries,
           enabled: true
         };
-    } catch {}
+      reasons.push("no film or TV libraries");
+    } catch (e) {
+      reasons.push(describe(e));
+    }
   }
   return null;
 }
@@ -540,6 +558,8 @@ function subtitleTracks(s, part) {
       const u = new URL(t.key, origin(s));
       if (u.origin !== origin(s) || !/^\/library\/streams\/\d+(?:\.[a-z0-9]+)?$/i.test(u.pathname))
         return null;
+      // Nuvio's fallback subtitle loader takes only a link, not headers.
+      u.searchParams.set("X-Plex-Token", s.token);
       const label = t.extendedDisplayTitle || t.displayTitle || t.title || t.language || t.codec;
       return {
         id: "plex:" + t.id,
@@ -683,22 +703,13 @@ function successStream(stream) {
 }
 async function notify(s, address, path, query, session) {
   if (!s || !s.addresses.includes(address)) throw new Error("Unknown Plex endpoint");
-  const ctrl = new AbortController(),
-    timer = setTimeout(() => ctrl.abort(), 6500);
-  try {
-    const h = headers(s.token);
-    if (session) h["X-Plex-Session-Identifier"] = session;
-    const response = await fetch(address + path + "?" + new URLSearchParams(query), {
-      headers: h,
-      signal: ctrl.signal,
-      redirect: "error",
-      cache: "no-store",
-      credentials: "omit"
-    });
-    if (!response.ok) throw new Error("Plex update failed");
-  } finally {
-    clearTimeout(timer);
-  }
+  const h = headers(s.token);
+  if (session) h["X-Plex-Session-Identifier"] = session;
+  const response = await plexFetch(address + path + "?" + new URLSearchParams(query), {
+    headers: h,
+    timeoutMs: 6500
+  });
+  if (!response.ok) throw new Error("Plex update failed");
 }
 export function watched(s, n, played) {
   if (!/^\d+$/.test(n)) throw new Error("Bad Plex item");

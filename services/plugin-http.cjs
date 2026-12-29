@@ -813,6 +813,10 @@ function performFetch(payload, callback, redirects, trace, networkState) {
         var location = headers.location;
         if (response.statusCode >= 300 && response.statusCode < 400) {
           response.resume();
+          if (payload && payload.redirect === "error") {
+            responseDone(new Error("Redirect refused"));
+            return;
+          }
           if (!location) {
             responseDone(new Error("Plugin provider redirect has no location"));
             return;

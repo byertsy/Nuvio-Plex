@@ -104,23 +104,27 @@ export function plexSettings(ui, pid, current) {
               })
           );
           if (!active()) return;
-          const found = (await Promise.all(resources.map((s) => refresh(s, list)))).filter(Boolean);
+          const results = await Promise.all(resources.map((s) => refresh(s, list)));
           if (!active()) return;
-          if (found.length) {
-            commit(found.map((entry) => entry.server));
+          const linked = results.filter((entry) => entry.server);
+          const online = results.filter((entry) => entry.online).length;
+          const problems = results.map((entry) => entry.problem).filter(Boolean);
+          if (linked.length) {
+            commit(linked.map((entry) => entry.server));
             void HomeCatalogSnapshotStore.clearProfile(pid);
-            const online = found.filter((entry) => entry.online).length;
-            const offline = found.length - online;
-            ui.linkStatus =
-              online +
-              " of " +
-              resources.length +
-              " servers connected." +
-              (offline ? " Kept " + offline + " that did not answer." : "") +
-              " Return Home to browse.";
+            const kept = linked.length - online;
+            ui.linkStatus = [
+              online + " of " + resources.length + " servers connected.",
+              kept ? "Kept " + kept + " that did not answer." : "",
+              ...problems,
+              "Return Home to browse."
+            ]
+              .filter(Boolean)
+              .join(" ");
           } else
-            ui.linkStatus =
-              "No accessible HTTPS servers with movie or TV libraries. Check Plex access and try again.";
+            ui.linkStatus = problems.length
+              ? "No server could be used. " + problems.join(" ")
+              : "This Plex user has no servers. Check Plex access and try again.";
         } catch (e) {
           if (active())
             ui.linkStatus =

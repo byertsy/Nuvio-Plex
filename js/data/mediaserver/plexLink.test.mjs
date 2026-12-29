@@ -271,12 +271,14 @@ test("a relink keeps a server that is switched off but drops one that refuses ac
   assert.equal(kept.server.token, "RENEWED");
   assert.equal(kept.server.transcode, true);
   assert.deepEqual(kept.server.addresses, ["https://new.test", "https://a.test"]);
-  assert.equal(await link.refresh(resource, []), null);
+  const unknown = await link.refresh({ ...resource, name: "Den" }, []);
+  assert.deepEqual(unknown, { server: null, online: false, problem: "Den: connection failed." });
   globalThis.fetch = async (url) =>
     String(url).endsWith("/identity")
       ? json({ MediaContainer: { machineIdentifier: "a" } })
       : json({}, 403);
-  assert.equal(await link.refresh(resource, [saved]), null);
+  const refused = await link.refresh({ ...resource, name: "Den" }, [saved]);
+  assert.deepEqual(refused, { server: null, online: false, problem: "Den: refused access." });
 });
 
 test("linked Plex servers are listed in the Library tab", () => {

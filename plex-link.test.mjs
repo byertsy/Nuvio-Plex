@@ -145,7 +145,7 @@ test("Expired code renews, 404 waits and temporary error retries", async (t) => 
   const waits = [];
   const real = global.setTimeout;
   t.mock.method(global, "setTimeout", (callback, ms) => {
-    if (callback.name === "abort") return real(callback, ms);
+    if (ms === 10000) return real(callback, ms); // The request timeout.
     waits.push(ms);
     now += ms;
     queueMicrotask(callback);

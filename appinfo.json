@@ -1,6 +1,6 @@
 {
   "id": "org.local.tvlink",
-  "version": "1.9.3",
+  "version": "1.9.4",
   "vendor": "Unofficial local build",
   "type": "web",
   "main": "index.html",
