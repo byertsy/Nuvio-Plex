@@ -8,11 +8,11 @@ https://raw.githubusercontent.com/byertsy/Nuvio-Plex/homebrew/apps.json
 
 Return to the catalogue and select **Nuvio Link**. If the list is stale, close Homebrew Channel and open it again.
 
-## Nuvio Link 1.2.2 beta
+## Nuvio Link 1.2.3 beta
 
-[Source and installation notes](https://github.com/byertsy/Nuvio-Plex/blob/eb0b71df7387b5b3021e25f0728ae5200f7c3d27/LINK-README.md) · [Direct IPK](https://raw.githubusercontent.com/byertsy/Nuvio-Plex/eb0b71df7387b5b3021e25f0728ae5200f7c3d27/installer/Nuvio-Link-1.2.2-beta.ipk)
+[Source and installation notes](https://github.com/byertsy/Nuvio-Plex/blob/49260c26c3a3c8b5490b1e817c77acaa53e60d88/LINK-README.md) · [Direct IPK](https://raw.githubusercontent.com/byertsy/Nuvio-Plex/49260c26c3a3c8b5490b1e817c77acaa53e60d88/installer/Nuvio-Link-1.2.3-beta.ipk)
 
-The LG package ID is `org.local.tvlink` and its update version is **1.9.4**. It upgrades earlier Nuvio Link builds alongside the official Nuvio app. This is an independent beta, unaffiliated with Nuvio, Plex or LG.
+The LG package ID is `org.local.tvlink` and its update version is **1.9.5**. It upgrades earlier Nuvio Link builds alongside the official Nuvio app. This is an independent beta, unaffiliated with Nuvio, Plex or LG.
 
 After installation open Settings → Content & Discovery → Media servers → Plex. Link using [plex.tv/link](https://plex.tv/link). Authorise only a code displayed by your own TV. The selected Plex user stays linked and server tokens are stored locally. Disconnect before handing over the TV. Avoid sharing logs.
 
